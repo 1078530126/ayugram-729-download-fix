@@ -149,6 +149,18 @@ jobs:
             src/Libraries
           key: ayu729-prepared-v3-${{ runner.os }}-${{ github.run_id }}
 
+      # Cache compiled objects so a later run can resume incrementally instead
+      # of recompiling ~1400 translation units from scratch (4h). GitHub's
+      # workspace path is stable across runs, so cached CMakeCache.txt paths
+      # remain valid; configure.bat regenerates build files over it.
+      - name: Restore build output cache
+        uses: actions/cache/restore@v4
+        with:
+          path: src/out
+          key: ayu729-out-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            ayu729-out-v1-${{ runner.os }}-
+
       - name: Configure
         working-directory: src\Telegram
         shell: cmd
@@ -159,10 +171,24 @@ jobs:
       #   "Build files have been written to: .../src/out"
       # So build from src, where "out" resolves to src\out. Building from
       # src\Telegram looks for src\Telegram\out which does not exist.
+      #
+      # --parallel 2 (not 4): 4 concurrent cl.exe compiling Telegram's huge
+      # template TUs (winrt/range-v3/rpl/flat_map) exhausted the 16GB runner
+      # RAM -> C1060 "compiler is out of heap space" + MSBuild SARIF OOM.
       - name: Build Release
         working-directory: src
         shell: cmd
-        run: cmake --build out --config Release --target Telegram --parallel 4
+        run: cmake --build out --config Release --target Telegram --parallel 2
+
+      # Save compiled objects even if the build fails, so the next run resumes
+      # from where this one stopped instead of recompiling everything.
+      - name: Save build output cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: src/out
+          key: ayu729-out-v1-${{ runner.os }}-${{ github.run_id }}
 
       - name: Upload patched exe
         uses: actions/upload-artifact@v4
