@@ -39,30 +39,6 @@ jobs:
         shell: cmd
         run: python ..\scripts\apply_patches.py .
 
-      - name: Apply PDB build fix (avoids "PDB API call failed")
-        working-directory: src
-        shell: pwsh
-        run: |
-          @'
-          diff --git a/options_win.cmake b/options_win.cmake
-          --- a/options_win.cmake
-          +++ b/options_win.cmake
-          @@ -34,2 +34,3 @@ if (MSVC)
-                   /MP
-          +        /FS
-                   /EHsc
-          diff --git a/variables.cmake b/variables.cmake
-          --- a/variables.cmake
-          +++ b/variables.cmake
-          @@ -28,4 +28,4 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF CACHE BOOL "")
-           set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
-          -    "$<$<CONFIG:Debug>:ProgramDatabase>$<$<NOT:$<CONFIG:Debug>>:Embedded>"
-          -    CACHE STRING "")
-          +    "$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>$<$<CONFIG:Release,MinSizeRel>:Embedded>"
-          +    CACHE STRING "" FORCE)
-           set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "")
-          '@ | git apply -
-
       - name: Prepare third-party libraries
         working-directory: src
         shell: cmd
