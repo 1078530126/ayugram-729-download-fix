@@ -349,12 +349,18 @@ add(PREPARE_PY, "msys diffutils package",
 # Lib/x64 and the DIA SDK -- not ATL. The LIB env var is reset by prepare's
 # python venv, so copy atls.lib into the exact dir the linker searches.
 # (The workflow's ATL step stages the real atls.lib at VC\atlmfc\lib\x64.)
+# prepare.py stores stage commands in a normal (non-raw) Python string, so a
+# backslash written here is interpreted as an escape when prepare.py runs.
+# We must write DOUBLE backslashes into prepare.py so its runtime sees a single
+# one. cmd's built-in copy/mkdir do not reliably accept forward slashes.
+_p = lambda s: s.replace('/', chr(92) * 2)
+
 add(PREPARE_PY, "breakpad dump_syms atls.lib",
     "    gyp dump_syms.gyp --format=msvs\n"
     "    msbuild -m dump_syms.vcxproj /property:Configuration=Release /property:Platform=\"x64\" %ToolsetProp%\n",
     "    gyp dump_syms.gyp --format=msvs\n"
-    "    if not exist \"../../../third_party/platformsdk_win7/files/Lib/x64\" mkdir \"../../../third_party/platformsdk_win7/files/Lib/x64\"\n"
-    "    copy /Y \"C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/atlmfc/lib/x64/atls.lib\" \"../../../third_party/platformsdk_win7/files/Lib/x64/atls.lib\"\n"
+    "    if not exist \"" + _p('../../../third_party/platformsdk_win7/files/Lib/x64') + "\" mkdir \"" + _p('../../../third_party/platformsdk_win7/files/Lib/x64') + "\"\n"
+    "    copy /Y \"" + _p('C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/atlmfc/lib/x64/atls.lib') + "\" \"" + _p('../../../third_party/platformsdk_win7/files/Lib/x64/atls.lib') + "\"\n"
     "    msbuild -m dump_syms.vcxproj /property:Configuration=Release /property:Platform=\"x64\" %ToolsetProp%\n")
 
 
