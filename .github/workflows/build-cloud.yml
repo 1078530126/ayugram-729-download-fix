@@ -43,25 +43,43 @@ jobs:
           toolset: 14.44
           sdk: '10.0.26100.0'
 
-      # ilammy/msvc-dev-cmd with toolset 14.44 does not add the ATL headers
-      # to INCLUDE. breakpad (Libraries/breakpad) needs atlbase.h/atlcomcli.h.
-      # Locate the 14.44 atlmfc include dir and append it to INCLUDE + LIB.
-      - name: Add ATL/MFC include and lib paths
+      # breakpad's generated vcxproj hardcodes $(VCInstallDir)atlmfc\include
+      # (the pre-2017 VS layout). On VS2022/2026 ATL actually lives under
+      # VC\Tools\MSVC\<ver>\atlmfc, and MSBuild ignores our INCLUDE env var.
+      # So: find the real atlbase.h anywhere under the VS install and copy the
+      # whole atlmfc tree to the exact path breakpad expects.
+      - name: Provide ATL headers at breakpad's hardcoded path
         shell: pwsh
         run: |
-          $vsRoot = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC'
-          $msvc = Get-ChildItem -Path $vsRoot -Directory | Where-Object { $_.Name -like '14.44.*' } | Select-Object -First 1
-          if (-not $msvc) { throw 'MSVC 14.44 toolset dir not found' }
-          $atlInc = Join-Path $msvc.FullName 'atlmfc\include'
-          $atlLib = Join-Path $msvc.FullName 'atlmfc\lib\x64'
-          Write-Host "ATL include: $atlInc (exists=$(Test-Path $atlInc))"
-          Write-Host "ATL lib:     $atlLib (exists=$(Test-Path $atlLib))"
+          $ErrorActionPreference = 'Stop'
+          $hits = @(Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter 'atlbase.h' -File -ErrorAction SilentlyContinue)
+          if ($hits.Count -eq 0) { throw 'atlbase.h NOT FOUND under Visual Studio install' }
+          $realAtlmfc = Split-Path -Parent $hits[0].DirectoryName
+          Write-Host "Found ATL: $($hits[0].FullName)"
+          Write-Host "Real atlmfc dir: $realAtlmfc"
+          $dest = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\atlmfc'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Get-ChildItem -LiteralPath $realAtlmfc -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force
+          }
+          $ok = Test-Path (Join-Path $dest 'include\atlbase.h')
+          Write-Host "atlbase.h at breakpad path: $ok"
+          if (-not $ok) { throw 'Failed to place atlbase.h at breakpad path' }
+          # Also expose real ATL paths to any MSBuild project that honors env.
           $inc = $env:INCLUDE
           if ($inc -and -not $inc.EndsWith(';')) { $inc += ';' }
-          "INCLUDE=$inc$atlInc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "INCLUDE=$inc$(Join-Path $realAtlmfc 'include')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $lib = $env:LIB
           if ($lib -and -not $lib.EndsWith(';')) { $lib += ';' }
-          "LIB=$lib$atlLib" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "LIB=$lib$(Join-Path $realAtlmfc 'lib\x64')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Cache third-party libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/ThirdParty
+            src/Libraries
+          key: ayu729-prepared-v2-${{ runner.os }}
 
       - name: Apply download-list patches
         working-directory: src
