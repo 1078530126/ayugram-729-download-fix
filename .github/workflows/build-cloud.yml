@@ -97,6 +97,35 @@ jobs:
           restore-keys: |
             ayu729-prepared-v3-${{ runner.os }}-
 
+      # Belt-and-braces fallback for the breakpad/dump_syms link. Its vcxproj
+      # hardcodes /LIBPATH:../../../third_party/platformsdk_win7/files/Lib/x64
+      # (relative to breakpad/src/tools/windows/dump_syms). On a cache hit that
+      # tree already exists, so drop atls.lib there now. prepare.py also has a
+      # copy as a second line of defence on a cold cache.
+      - name: Prime atls.lib into breakpad's hardcoded LIBPATH
+        shell: pwsh
+        run: |
+          $atls = @(Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\atlmfc\lib\x64' -Filter 'atls.lib' -File -ErrorAction SilentlyContinue)
+          if ($atls.Count -eq 0) {
+            $atls = @(Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter 'atls.lib' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*\lib\x64\atls.lib' })
+          }
+          if ($atls.Count -eq 0) { throw 'atls.lib NOT FOUND' }
+          $src = $atls[0].FullName
+          Write-Host "Using atls.lib: $src"
+          $targets = @(
+            'src\Libraries\breakpad\src\third_party\platformsdk_win7\files\Lib\x64',
+            'src\ThirdParty\breakpad\src\third_party\platformsdk_win7\files\Lib\x64'
+          )
+          foreach ($dir in $targets) {
+            if (Test-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $dir)))) {
+              New-Item -ItemType Directory -Force -Path $dir | Out-Null
+              Copy-Item -LiteralPath $src -Destination (Join-Path $dir 'atls.lib') -Force
+              Write-Host "Primed: $(Join-Path $dir 'atls.lib')"
+            } else {
+              Write-Host "Skip (breakpad not restored yet): $dir"
+            }
+          }
+
       - name: Apply download-list patches
         working-directory: src
         shell: cmd
