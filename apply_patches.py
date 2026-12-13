@@ -353,8 +353,8 @@ add(PREPARE_PY, "breakpad dump_syms atls.lib",
     "    gyp dump_syms.gyp --format=msvs\n"
     "    msbuild -m dump_syms.vcxproj /property:Configuration=Release /property:Platform=\"x64\" %ToolsetProp%\n",
     "    gyp dump_syms.gyp --format=msvs\n"
-    "    if not exist \"..\\..\\..\\third_party\\platformsdk_win7\\files\\Lib\\x64\" mkdir \"..\\..\\..\\third_party\\platformsdk_win7\\files\\Lib\\x64\"\n"
-    "    copy /Y \"C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\atlmfc\\lib\\x64\\atls.lib\" \"..\\..\\..\\third_party\\platformsdk_win7\\files\\Lib\\x64\\atls.lib\"\n"
+    "    if not exist \"../../../third_party/platformsdk_win7/files/Lib/x64\" mkdir \"../../../third_party/platformsdk_win7/files/Lib/x64\"\n"
+    "    copy /Y \"C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/atlmfc/lib/x64/atls.lib\" \"../../../third_party/platformsdk_win7/files/Lib/x64/atls.lib\"\n"
     "    msbuild -m dump_syms.vcxproj /property:Configuration=Release /property:Platform=\"x64\" %ToolsetProp%\n")
 
 
