@@ -41,6 +41,7 @@ SA_H = "Telegram/SourceFiles/storage/storage_account.h"
 SA_CPP = "Telegram/SourceFiles/storage/storage_account.cpp"
 DDM_H = "Telegram/SourceFiles/data/data_download_manager.h"
 DDM_CPP = "Telegram/SourceFiles/data/data_download_manager.cpp"
+PREPARE_PY = "Telegram/build/prepare/prepare.py"
 
 PATCHES = []
 
@@ -335,6 +336,13 @@ add(DDM_CPP, "restore on trackSession",
     "\tdata.downloaded = deserialize(session);\n"
     "\trestorePendingDownloads(session); // AyuGram patch\n")
 
+# Build fix: the mingw-w64-x86_64-diffutils package no longer exists in the
+# MSYS2 repos used by the 2025-08-30 base image. Use the msys `diffutils` base
+# package instead (present in every repo), otherwise "prepare" dies at 34%.
+add(PREPARE_PY, "msys diffutils package",
+    "        mingw-w64-x86_64-diffutils ^\n        mingw-w64-x86_64-gperf ^\n",
+    "        diffutils ^\n        mingw-w64-x86_64-gperf ^\n")
+
 
 def read(path):
     # Windows git checkout may produce CRLF; normalize to LF so the
@@ -373,6 +381,7 @@ def main():
         SA_CPP: "lskAyuDownloadsV2",
         DDM_H: "writePendingDownloads",
         DDM_CPP: "kAyuDownloadsMagic",
+        PREPARE_PY: "        diffutils ^\n",
     }
 
     by_file = {}
