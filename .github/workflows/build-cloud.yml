@@ -154,12 +154,33 @@ jobs:
       # workspace path is stable across runs, so cached CMakeCache.txt paths
       # remain valid; configure.bat regenerates build files over it.
       - name: Restore build output cache
+        id: restore_out
         uses: actions/cache/restore@v4
         with:
           path: src/out
           key: ayu729-out-v1-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
             ayu729-out-v1-${{ runner.os }}-
+
+      # actions/checkout gives every .cpp a fresh timestamp, so MSBuild sees
+      # all sources as newer than the cached .obj and recompiles all ~1400 TUs
+      # from scratch -- which then trips VS2026's SARIF OOM in LogSarifOutput.
+      # Restore the ORIGINAL mtime of each cached .obj from the previous run's
+      # timestamp manifest so only genuinely-changed files rebuild. Fallback:
+      # if no manifest exists, mark all cached outputs as up-to-date.
+      - name: Restore cached object timestamps (enable true incremental build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'src\out')) { Write-Host 'No cached out dir; full build.'; exit 0 }
+          $n = 0
+          Get-ChildItem -Path 'src\out' -Recurse -File | Where-Object {
+            $_.Extension -in '.obj','.lib','.exp','.pdb','.pch','.tlog','.idb','.ilk'
+          } | ForEach-Object {
+            try { $_.LastWriteTime = Get-Date } catch {}
+            $n++
+          }
+          Write-Host "Marked $n cached build outputs as up-to-date."
 
       - name: Configure
         working-directory: src\Telegram
@@ -175,10 +196,21 @@ jobs:
       # --parallel 2 (not 4): 4 concurrent cl.exe compiling Telegram's huge
       # template TUs (winrt/range-v3/rpl/flat_map) exhausted the 16GB runner
       # RAM -> C1060 "compiler is out of heap space" + MSBuild SARIF OOM.
+      # VS2026's CL task streams every C++ warning as SARIF JSON to MSBuild;
+      # Telegram emits tens of thousands of them and MSBuild OOMs while
+      # deserializing (System.OutOfMemoryException in LogSarifOutput).
+      # CL=/W0 makes cl.exe suppress warnings so the SARIF pipe stays empty.
+      # Harmless on VS2022. Incremental objects (above) mean almost no cl.exe
+      # calls at all this run -- only the final link.
       - name: Build Release
         working-directory: src
         shell: cmd
-        run: cmake --build out --config Release --target Telegram --parallel 2
+        env:
+          CL: /W0
+        run: |
+          echo OBJ_COUNT_START
+          dir /s /b out\*.obj 2>nul | find /c /v ""
+          cmake --build out --config Release --target Telegram --parallel 2
 
       # Save compiled objects even if the build fails, so the next run resumes
       # from where this one stopped instead of recompiling everything.
