@@ -19,6 +19,8 @@ jobs:
   build:
     runs-on: windows-2025
     timeout-minutes: 360
+    env:
+      Platform: x64
     steps:
       - name: Checkout build scripts
         uses: actions/checkout@v4
@@ -34,6 +36,12 @@ jobs:
           fetch-depth: 0
           path: src
 
+      - name: Init MSVC 14.44 x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+          toolset: 14.44
+
       - name: Apply download-list patches
         working-directory: src
         shell: cmd
@@ -43,12 +51,6 @@ jobs:
         working-directory: src
         shell: cmd
         run: Telegram\build\prepare\win.bat
-
-      - name: Init MSVC 14.44 x64
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-          toolset: 14.44
 
       - name: Configure
         working-directory: src\Telegram
