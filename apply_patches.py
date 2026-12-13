@@ -337,12 +337,14 @@ add(DDM_CPP, "restore on trackSession",
 
 
 def read(path):
+    # Windows git checkout may produce CRLF; normalize to LF so the
+    # LF-based anchors below match regardless of the runner's autocrlf.
     with open(path, "r", encoding="utf-8", newline="") as f:
-        return f.read()
+        return f.read().replace("\r\n", "\n")
 
 
 def write(path, text):
-    with open(path, "w", encoding="utf-8", newline="") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
 
 
