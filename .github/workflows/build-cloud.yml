@@ -185,12 +185,12 @@ jobs:
       - name: Configure
         working-directory: src\Telegram
         shell: cmd
-        # /DEBUG:NONE: the final link of Telegram merges debug info from
-        # thousands of OBJs into one PDB and OOMs the 16GB runner (LNK1102).
-        # Disabling PDB entirely removes that cost and re-enables /OPT:REF
-        # (dead-code stripping), shrinking both link memory and the exe.
-        # The exe is fully functional; only debug symbols are omitted.
-        run: configure.bat x64 -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 -DCMAKE_EXE_LINKER_FLAGS_RELEASE="/DEBUG:NONE" -DCMAKE_SHARED_LINKER_FLAGS_RELEASE="/DEBUG:NONE"
+        # Keep the exact cmake args from the run that produced the complete
+        # obj cache. Changing CMAKE_* flags here invalidates the external
+        # projects (tg_owt etc.) and forces a 2h full rebuild -- do NOT add
+        # linker flags here. PDB is disabled below by editing the generated
+        # vcxproj directly, which does not touch the CMake configure stamp.
+        run: configure.bat x64 -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627
 
       # Belt-and-braces: CMake's VS generator writes GenerateDebugInformation
       # into the generated .vcxproj, which can add /DEBUG back regardless of
@@ -205,10 +205,12 @@ jobs:
             $p = $_.FullName
             $text = [System.IO.File]::ReadAllText($p)
             $orig = $text
-            # Release (and all) configs: turn off GenerateDebugInformation.
+            # Turn off GenerateDebugInformation: the Link task then omits
+            # /DEBUG, so link.exe skips merging debug info into one huge PDB
+            # (the LNK1102 cause) and defaults /OPT:REF to strip dead code.
+            # Do NOT change DebugInformationFormat: that is a compiler flag
+            # (/Zi) and could invalidate the cached OBJs via CL tlogs.
             $text = $text -replace '<GenerateDebugInformation>[^<]*</GenerateDebugInformation>', '<GenerateDebugInformation>false</GenerateDebugInformation>'
-            # Program database / incremental link debug settings.
-            $text = $text -replace '<DebugInformationFormat>[^<]*</DebugInformationFormat>', '<DebugInformationFormat>ProgramDatabase</DebugInformationFormat>'
             if ($text -ne $orig) {
               [System.IO.File]::WriteAllText($p, $text)
               $count++
